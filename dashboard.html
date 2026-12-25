@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><title>Cow Detector360</title>
+<style>
+  body { margin: 0; background: #1b2523; color: #b8c8b0; font-family: sans-serif; }
+  .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 12px 20px; background: #1b2523; border-bottom: 1px solid #2a3a36; gap: 10px; }
+  .title { font-size: 18px; font-weight: 700; color: #5aad3e; display: flex; align-items: center; gap: 10px; }
+  .title img { height: 36px; border-radius: 4px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  select, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #2a3a36; background: #121c1a; color: #c8dcc0; cursor: pointer; font-size: 13px; }
+  .btn-on { background: #1f5a25; border-color: #1f5a25; font-weight: 600; }
+  .btn-off { background: #6e2e2e; border-color: #6e2e2e; font-weight: 600; }
+  .btn-train { background: #6e2e2e; border-color: #6e2e2e; font-weight: 600; }
+  .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; padding: 12px 20px; background: #1b2523; border-bottom: 1px solid #2a3a36; }
+  .stat-card { background: #121c1a; padding: 10px 14px; border-radius: 8px; border: 1px solid #2a3a36; }
+  .stat-lbl { font-size: 12px; color: #6f8f6e; }
+  .stat-val { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .stat-sub { font-size: 12px; color: #5aad3e; margin-top: 2px; }
+  .milk-bar { padding: 8px 20px; background: #121c1a; border-bottom: 1px solid #2a3a36; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .milk-tag { background: #121c1a; padding: 4px 10px; border-radius: 5px; border: 1px solid #2a3a36; }
+  .milk-warn { border-color: #6e2e2e; color: #d47a7a; }
+  #ai-box { display: none; padding: 14px; background: #1b2523; border-bottom: 2px solid #1f5a25; text-align: center; }
+  #ai-box img { max-width: 100%; max-height: 75vh; border-radius: 8px; cursor: pointer; }
+  #train-banner { display: none; padding: 40px; text-align: center; background: #121c1a; color: #5aad3e; font-size: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 14px; padding: 16px; }
+  .card { background: #121c1a; border-radius: 8px; overflow: hidden; border: 1px solid #2a3a36; }
+  .card-h { padding: 8px 14px; background: #121c1a; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .btn-mini { padding: 4px 10px; font-size: 12px; background: #1f5a25; border-color: #1f5a25; }
+  iframe { width: 100%; height: 320px; border: none; display: block; background: #000; }
+  .zone-bar { height: 14px; border-radius: 7px; overflow: hidden; margin: 6px 0 4px; background: #121c1a; }
+  .zone-fill { height: 100%; width: 100%; border-radius: 7px; transition: width 0.8s ease; }
+  .zone-card-hidden { opacity: 0.35; }
+  .lame-item { display:flex; align-items:center; gap:8px; padding:6px 10px; margin-bottom:4px; background:#1b2523; border-radius:6px; border-left:3px solid #ff6b6b; cursor:pointer; transition:background 0.2s; }
+  .lame-item:hover { background:#203026; }
+  .lame-item .id { font-weight:700; color:#ff6b6b; min-width:40px; }
+  .lame-item .stat { color:#8b949e; font-size:12px; flex:1; }
+  .lame-item .btn-play { background:#6e2e2e; border:none; color:#fff; padding:2px 10px; border-radius:4px; font-size:11px; cursor:pointer; }
+  .lame-item .btn-play:hover { background:#8b3a3a; }
+  #lame-video-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:1000; justify-content:center; align-items:center; }
+  #lame-video-modal video { max-width:90%; max-height:85vh; border-radius:8px; }
+  #lame-video-modal .close { position:absolute; top:20px; right:30px; color:#fff; font-size:30px; cursor:pointer; }
+  #alert-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:1000; justify-content:center; align-items:center; }
+  #alert-modal img { max-width:90%; max-height:85vh; border-radius:8px; }
+  #alert-modal .close { position:absolute; top:20px; right:30px; color:#fff; font-size:30px; cursor:pointer; }
+  .alert-item { display:flex; align-items:center; gap:8px; padding:6px 10px; margin-bottom:4px; background:#1b2523; border-radius:6px; border-left:3px solid #ff8c00; cursor:pointer; transition:background 0.2s; }
+  .alert-item:hover { background:#203026; }
+  .alert-item .msg { flex:1; color:#c8dcc0; font-size:13px; }
+  .alert-item .ts { color:#8b949e; font-size:11px; min-width:80px; }
+  .alert-item .btn-resolve { background:#6e2e2e; border:none; color:#fff; padding:2px 8px; border-radius:4px; font-size:11px; cursor:pointer; transition:all 0.15s; }
+  .alert-item .btn-resolve:hover { background:#8b3a3a; transform:scale(1.1); }
+  .alert-item .btn-resolve:active { transform:scale(0.9); background:#5a2525; }
+  .alert-item .btn-view { background:#2a4a3a; border:none; color:#fff; padding:2px 8px; border-radius:4px; font-size:11px; cursor:pointer; transition:all 0.15s; }
+  .alert-item .btn-view:hover { background:#3a6a4a; transform:scale(1.1); }
+  .alert-item .btn-view:active { transform:scale(0.9); }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title"><img id="logo-img" alt="logo" /></div>
+  <div class="controls">
+    <select id="cam-sel" onchange="if(on) switchToCam(this.value)">
+      <option value="cam1_main">Камера 1 (HD)</option><option value="cam2_main">Камера 2 (HD)</option>
+      <option value="cam3_main">Камера 3 (HD)</option><option value="cam4_main">Камера 4 (HD)</option>
+    </select>
+    <button id="ai-btn" class="btn-on" onclick="toggleAI()">▶ Живой AI</button>
+    <button id="tr-btn" class="btn-train" onclick="toggleTraining()">🛑 Режим обучения (не нажимать)</button>
+    <button onclick="reloadStreams()">🔄 Сброс</button>
+  </div>
+</div>
+<div class="stats-bar">
+  <div class="stat-card"><div class="stat-lbl">Всего в секции</div><div class="stat-val" id="s-tot">-</div><div class="stat-sub" id="a-tot">Сутки ср.: -</div></div>
+  <div class="stat-card"><div class="stat-lbl" style="color:#ff6b6b;">Стоят</div><div class="stat-val" id="s-st" style="font-size:18px;">-</div><div class="stat-sub" id="s-st-detail" style="font-size:11px;"></div></div>
+  <div class="stat-card"><div class="stat-lbl" style="color:#ffd43b;">Едят у кормового стола</div><div class="stat-val" id="s-eat">-</div><div class="stat-sub" id="a-eat">Сутки ср.: -</div></div>
+  <div class="stat-card"><div class="stat-lbl" style="color:#51cf66;">Лежат в стойлах</div><div class="stat-val" id="s-ly">-</div><div class="stat-sub" id="a-ly">Сутки ср.: -</div></div>
+  <div class="stat-card"><div class="stat-lbl">Индекс комфорта (CCI)</div><div class="stat-val" id="s-cci">-</div><div class="stat-sub" id="a-cci" style="font-size:11px;"></div></div>
+</div>
+<div class="milk-bar" id="milk-bar"><span style="color:#8b949e;">🥛 Дойки за 24ч:</span><span>Ожидание данных...</span></div>
+<div class="stats-bar" id="zones-bar">
+  <div class="stat-card zone-card" data-cam="cam1_main"><div class="stat-lbl">Зона Камеры 1</div><div class="zone-bar"><div class="zone-fill" id="zf-cam1"></div></div><div class="stat-sub" id="z-cam1">Загрузка...</div></div>
+  <div class="stat-card zone-card" data-cam="cam2_main"><div class="stat-lbl">Зона Камеры 2</div><div class="zone-bar"><div class="zone-fill" id="zf-cam2"></div></div><div class="stat-sub" id="z-cam2">Загрузка...</div></div>
+  <div class="stat-card zone-card" data-cam="cam3_main"><div class="stat-lbl">Зона Камеры 3</div><div class="zone-bar"><div class="zone-fill" id="zf-cam3"></div></div><div class="stat-sub" id="z-cam3">Загрузка...</div></div>
+  <div class="stat-card zone-card" data-cam="cam4_main"><div class="stat-lbl">Зона Камеры 4</div><div class="zone-bar"><div class="zone-fill" id="zf-cam4"></div></div><div class="stat-sub" id="z-cam4">Загрузка...</div></div>
+</div>
+<div id="train-banner">🧠 <b>Активен режим обучения:</b> все потоки остановлены, 100% памяти RTX 5060 Ti свободно.</div>
+<div id="ai-box"><img id="ai-img" src="" onclick="nextCamAI()" title="Клик для следующей камеры" /></div>
+<div id="lame-box" style="padding:10px 20px;background:#121c1a;border-bottom:1px solid #2a3a36;max-height:260px;overflow-y:auto;">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+    <span id="lame-icon" style="font-weight:700;font-size:15px;">🐾 Хромота</span>
+    <span id="lame-count" style="color:#8b949e;font-size:13px;"></span>
+  </div>
+  <div id="lame-list"></div>
+</div>
+<div id="alert-box" style="padding:10px 20px;background:#121c1a;border-bottom:1px solid #ff8c00;max-height:260px;overflow-y:auto;">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+    <span id="alert-icon" style="font-weight:700;font-size:15px;color:#ff8c00;">⚠️ Предупреждения</span>
+    <span id="alert-count" style="color:#8b949e;font-size:13px;"></span>
+  </div>
+  <div id="alert-list"></div>
+</div>
+<div id="lame-video-modal"><span class="close" onclick="closeLameVideo()">✕</span><video id="lame-video-player" controls autoplay></video></div>
+<div id="alert-modal"><span class="close" onclick="closeAlertView()">✕</span><img id="alert-img" src="" alt="alert" /></div>
+<div style="padding:6px 20px;background:#121c1a;border-bottom:1px solid #2a3a36;text-align:right;display:flex;gap:8px;justify-content:flex-end;">
+  <select id="zone-cam-sel" style="padding:2px 8px;font-size:12px;background:#121c1a;border:1px solid #2a3a36;border-radius:4px;color:#c8dcc0;">
+    <option value="cam1_main">Камера 1</option><option value="cam2_main">Камера 2</option>
+    <option value="cam3_main">Камера 3</option><option value="cam4_main">Камера 4</option>
+  </select>
+  <button onclick="openZoneLine()" style="padding:3px 10px;font-size:12px;background:#1f5a25;border:1px solid #2a3a36;border-radius:4px;color:#c8dcc0;cursor:pointer;">📏 Граница стойла</button>
+</div>
+<div id="zone-modal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);z-index:999;justify-content:center;align-items:center;flex-direction:column;">
+  <img id="zone-img" src="" style="max-width:95vw;max-height:80vh;border-radius:8px;cursor:crosshair;" />
+  <div style="margin-top:12px;display:flex;gap:10px;align-items:center;">
+    <span id="zone-msg" style="color:#8b949e;font-size:14px;">Клик 1: начало линии</span>
+    <button onclick="saveZoneLine()" style="padding:6px 16px;background:#1f5a25;border:1px solid #2a3a36;border-radius:6px;color:#c8dcc0;cursor:pointer;">💾 Сохранить</button>
+    <button onclick="closeZoneLine()" style="padding:6px 16px;background:#1b2523;border:1px solid #2a3a36;border-radius:6px;color:#c8dcc0;cursor:pointer;">✕ Закрыть</button>
+  </div>
+</div>
+<div class="grid" id="grid"></div>
+<script>
+  const h = window.location.hostname || "localhost", cams = ["cam1_main", "cam2_main", "cam3_main", "cam4_main"];
+  let on = false, trMode = false;
+  document.getElementById("logo-img").src = `http://${h}:8890/logo`;
+  function renderGrid() {
+    const g = document.getElementById("grid"), ts = Date.now(); g.innerHTML = "";
+    if(trMode) return;
+    cams.forEach((id, i) => g.innerHTML += `<div class="card"><div class="card-h"><span>Камера ${i+1} (${id})</span><button class="btn-mini" onclick="switchToCam('${id}')">👁 AI</button></div><iframe src="http://${h}:1984/stream.html?src=${id}&mode=webrtc,mse&t=${ts}" allow="autoplay; fullscreen"></iframe></div>`);
+  }
+  function reloadStreams() { if(!trMode) { renderGrid(); if(on) document.getElementById("ai-img").src = `http://${h}:8890/video_feed?t=${Date.now()}`; } }
+  async function switchToCam(cam) {
+    if(trMode) await toggleTraining();
+    document.getElementById("cam-sel").value = cam;
+    const btn = document.getElementById("ai-btn"), box = document.getElementById("ai-box"), img = document.getElementById("ai-img");
+    await fetch(`http://${h}:8890/start?cam=${cam}`);
+    if(!on) { on = true; btn.innerText = "⏹ Выключить AI"; btn.className = "btn-off"; box.style.display = "block"; img.src = `http://${h}:8890/video_feed?t=${Date.now()}`; }
+  }
+  function nextCamAI() { if(on) switchToCam(cams[(cams.indexOf(document.getElementById("cam-sel").value) + 1) % 4]); }
+  async function toggleAI() {
+    const btn = document.getElementById("ai-btn"), box = document.getElementById("ai-box"), img = document.getElementById("ai-img");
+    if(!on) await switchToCam(document.getElementById("cam-sel").value);
+    else { await fetch(`http://${h}:8890/stop`); on = false; btn.innerText = "▶ Живой AI"; btn.className = "btn-on"; img.src = ""; box.style.display = "none"; }
+  }
+  async function toggleTraining() {
+    trMode = !trMode;
+    await fetch(`http://${h}:8890/training?enable=${trMode ? 1 : 0}`);
+    const tbtn = document.getElementById("tr-btn"), ban = document.getElementById("train-banner");
+    if(trMode) {
+      on = false; document.getElementById("ai-btn").innerText = "▶ Живой AI"; document.getElementById("ai-btn").className = "btn-on";
+      document.getElementById("ai-box").style.display = "none"; document.getElementById("ai-img").src = "";
+      document.getElementById("grid").innerHTML = ""; ban.style.display = "block";
+      tbtn.innerText = "▶ Вернуть камеры и AI"; tbtn.style.background = "#198754";
+    } else {
+      ban.style.display = "none"; tbtn.innerText = "🛑 Режим обучения (не нажимать)"; tbtn.style.background = "#dc3545"; renderGrid();
+    }
+  }
+  async function updateStats() {
+    try {
+      const r = await fetch(`http://${h}:8890/stats`); const d = await r.json();
+      document.getElementById("s-tot").innerText = d.cur.total; document.getElementById("a-tot").innerText = `Сутки ср.: ${d.avg.total} коров`;
+      document.getElementById("s-st").innerText = d.cur.standing; document.getElementById("s-st-detail").innerHTML = `<span style="color:#51cf66;">▸ активность ${d.cur.active}</span> · <span style="color:#ff6b6b;">▸ в стойле ${d.cur.stall_stand}</span>`;
+      document.getElementById("s-eat").innerText = d.cur.eating; document.getElementById("a-eat").innerText = `Ср.: ${d.avg.eating} (${d.avg.hours_eating || "?"} ч/д)`;
+      document.getElementById("s-ly").innerText = d.cur.lying; document.getElementById("a-ly").innerText = `Ср.: ${d.avg.lying} (${d.avg.hours_lying || "?"} ч/д)`;
+      const cciEl = document.getElementById("s-cci");
+      const cciSub = document.getElementById("a-cci");
+      if(d.cur.cci_state && d.cur.cci_state !== "ok") {
+        if(d.cur.cci_state.includes("ждём") || d.cur.cci_state.includes("нет данных")) {
+          cciEl.innerText = "⏳";
+          cciEl.style.color = "#8b949e";
+          cciSub.innerText = d.cur.cci_state;
+        } else {
+          cciEl.innerText = `${d.cur.cci}%`;
+          cciEl.style.color = d.cur.cci >= 80 ? "#51cf66" : (d.cur.cci >= 65 ? "#ffd43b" : "#ff6b6b");
+          cciSub.innerText = `${d.cur.cci_state} · сут.: ${d.avg.win_cci || "?"}% (${d.avg.win_samples || 0} замеров)`;
+        }
+      } else {
+        cciEl.innerText = `${d.cur.cci}%`;
+        cciEl.style.color = d.cur.cci >= 80 ? "#51cf66" : (d.cur.cci >= 65 ? "#ffd43b" : "#ff6b6b");
+        cciSub.innerText = `Сутки: ${d.avg.win_cci || "?"}% (${d.avg.win_samples || 0} замеров)`;
+      }
+      const mb = document.getElementById("milk-bar"); let html = `<span style="color:#8b949e;">🥛 Дойки за 24ч:</span>`;
+      if(d.cur_milking_min > 0) html += `<span class="milk-tag milk-warn">⏳ Идёт дойка (${d.cur_milking_min} мин)</span>`;
+      if(d.milkings.length === 0 && d.cur_milking_min === 0) html += `<span style="color:#adb5bd;">Пока не зафиксировано (секция не пустела)</span>`;
+      d.milkings.forEach(m => { const w = m.dur > 60 ? "milk-warn" : ""; html += `<span class="milk-tag ${w}">${m.start}–${m.end} (<b>${m.dur} мин</b>${m.dur > 60 ? " ⚠️ >60м" : ""})</span>`; });
+      mb.innerHTML = html;
+      // zone analytics
+      try {
+        const h = await fetch(`http://${window.location.hostname || "localhost"}:8890/heatmap?summary=1`); const hm = await h.json();
+        ["cam1_main", "cam2_main", "cam3_main", "cam4_main"].forEach((cam, i) => {
+          const el = document.getElementById("z-cam" + (i+1));
+          const fill = document.getElementById("zf-cam" + (i+1));
+          const z = hm[cam];
+          const card = document.querySelector(`.zone-card[data-cam="${cam}"]`);
+          if(!z) {
+            if(card) card.classList.add("zone-card-hidden");
+            el.innerText = "Нет данных"; fill.style.width = "100%"; fill.style.background = "#262a31"; return;
+          }
+          if(card) card.classList.remove("zone-card-hidden");
+          // use pct (percent of whole section) from API, not local proportion
+          const pSt = z.standing ? Math.round(z.standing.pct) : 0;
+          const pEat = z.eating ? Math.round(z.eating.pct) : 0;
+          const pLy = z.lying ? Math.round(z.lying.pct) : 0;
+          const pEmpty = Math.max(0, 100 - pSt - pEat - pLy);
+          fill.style.width = "100%";
+          const B = Math.min(3, Math.max(0, 100 - pEmpty)); // blend zone, not into gray
+          const g1 = pLy, g2 = pLy + pEat, g3 = pLy + pEat + pSt;
+          const stops = [];
+          stops.push("#51cf66 0%");
+          if(pLy > 0) {
+            stops.push("#51cf66 " + Math.max(0, g1 - B) + "%");
+            stops.push(pEat > 0 ? "#ffd43b " + g1 + "%" : (pSt > 0 ? "#ff6b6b " + g1 + "%" : "#51cf66 " + g1 + "%"));
+          } else if(pEat > 0) {
+            stops.push("#ffd43b 0%");
+          } else if(pSt > 0) {
+            stops.push("#ff6b6b 0%");
+          } else {
+            stops.push("#262a31 0%");
+          }
+          if(pEat > 0) {
+            stops.push("#ffd43b " + Math.max(g1, g2 - B) + "%");
+            stops.push(pSt > 0 ? "#ff6b6b " + g2 + "%" : "#ffd43b " + g2 + "%");
+          }
+          if(pSt > 0) {
+            stops.push("#ff6b6b " + Math.max(g2, g3 - B) + "%");
+            stops.push("#262a31 " + g3 + "%");
+          }
+          if(pEmpty > 0) stops.push("#262a31 100%");
+          fill.style.background = "linear-gradient(90deg, " + stops.join(", ") + ")";
+          el.innerText = `Ст ${pSt}% · Ели ${pEat}% · Леж ${pLy}%`;
+        });
+      } catch(e) {}
+      // lameness
+      try {
+        const lm = await fetch(`http://${h}:8890/lameness`); const lmd = await lm.json();
+        const lst = document.getElementById("lame-list"), cnt = document.getElementById("lame-count"), icon = document.getElementById("lame-icon");
+        if(lmd.count > 0) {
+          icon.style.color = "#ff6b6b";
+          icon.innerHTML = "⚠️ Хромота";
+          cnt.innerText = `${lmd.count} коров${lmd.count > 4 ? " (скролл)" : ""}`;
+          let html = "";
+          lmd.cows.forEach(c => {
+            const cropUrl = c.crop_path ? `http://${h}:8890/lame_crop?id=${c.cow_id}` : '';
+            html += `<div class="lame-item" onclick="playLameVideo(${c.cow_id})">
+              <span class="id">#${c.cow_id}</span>
+              ${cropUrl ? '<img src="' + cropUrl + '?t=' + Date.now() + '" style="width:50px;height:50px;border-radius:4px;object-fit:cover;border:1px solid #2a3a36;" />' : ''}
+              <span class="stat">Индекс: ${c.avg_hump} | ${c.last_seen} | ${c.cam.replace('_main','')}</span>
+              ${c.has_clip ? '<span class="btn-play">▶ Видео</span>' : ''}
+            </div>`;
+          });
+          lst.innerHTML = html;
+        } else {
+          icon.style.color = "#5aad3e";
+          icon.innerHTML = "🐾 Хромота";
+          cnt.innerText = "Нет подозрений";
+          lst.innerHTML = '<div style="color:#6f8f6e;font-size:13px;padding:4px 0;">Событий хромоты не зарегистрировано</div>';
+        }
+      } catch(e) {}
+      // alerts
+      try {
+        const ar = await fetch(`http://${h}:8890/alerts`); const ad = await ar.json();
+        const al = document.getElementById("alert-list"), ac = document.getElementById("alert-count"), ai = document.getElementById("alert-icon");
+        const unresolved = (ad.alerts || []).filter(a => !a.resolved);
+        if(unresolved.length > 0) {
+          ai.style.color = "#ff8c00";
+          ai.innerHTML = "⚠️ Предупреждения";
+          ac.innerText = `${unresolved.length} шт.`;
+          let ahtml = "";
+          unresolved.slice(0, 20).forEach(a => {
+            const d = new Date(a.ts * 1000);
+            ahtml += `<div class="alert-item">
+              <span class="msg">${a.msg} (${a.cam.replace('_main','')})</span>
+              <span class="ts">${d.toLocaleTimeString()}</span>
+              ${a.img ? '<button class="btn-resolve" onclick="event.stopPropagation(); viewAlert(\'' + a.img + '\')">👁</button>' : ''}
+              <button class="btn-resolve" onclick="event.stopPropagation(); resolveAlert('${a.id}')">✓</button>
+            </div>`;
+          });
+          al.innerHTML = ahtml;
+        } else {
+          ai.style.color = "#5aad3e";
+          ai.innerHTML = "✅ Предупреждения";
+          ac.innerText = "Нет";
+          al.innerHTML = '<div style="color:#6f8f6e;font-size:13px;padding:4px 0;">Нет активных предупреждений</div>';
+        }
+      } catch(e) {}
+    } catch(e) {}
+  }
+  function playLameVideo(id) {
+    const modal = document.getElementById("lame-video-modal");
+    const player = document.getElementById("lame-video-player");
+    player.src = `http://${h}:8890/lame_video?id=${id}`;
+    modal.style.display = "flex";
+    player.play();
+  }
+  function closeLameVideo() {
+    const modal = document.getElementById("lame-video-modal");
+    const player = document.getElementById("lame-video-player");
+    player.pause(); player.src = "";
+    modal.style.display = "none";
+  }
+  function viewAlert(imgName) {
+    document.getElementById("alert-img").src = `http://${h}:8890/alert_img?img=${imgName}`;
+    document.getElementById("alert-modal").style.display = "flex";
+  }
+  function closeAlertView() {
+    document.getElementById("alert-modal").style.display = "none";
+  }
+  async function resolveAlert(id) {
+    await fetch(`http://${h}:8890/resolve_alert?id=${id}`);
+  }
+  // Zone boundary line
+  let zoneLinePts = [], zoneLineCam = "cam1_main";
+  function openZoneLine() {
+    zoneLineCam = document.getElementById("zone-cam-sel").value;
+    zoneLinePts = [];
+    document.getElementById("zone-img").src = `http://${h}:8890/zone_frame?cam=${zoneLineCam}&t=${Date.now()}`;
+    document.getElementById("zone-img").onclick = function(e) {
+      const rect = this.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      zoneLinePts.push(x, y);
+      if(zoneLinePts.length === 2) {
+        document.getElementById("zone-msg").innerText = "✅ Линия готова. Нажмите Сохранить";
+        this.style.cursor = "default";
+        // reload with line drawn
+        this.src = `http://${h}:8890/zone_frame?cam=${zoneLineCam}&t=${Date.now()}`;
+      } else {
+        document.getElementById("zone-msg").innerText = "Клик 2: конец линии (выше линии=стойло)";
+      }
+    };
+    document.getElementById("zone-modal").style.display = "flex";
+    document.getElementById("zone-msg").innerText = "Клик 1: начало линии";
+  }
+  function closeZoneLine() {
+    document.getElementById("zone-modal").style.display = "none";
+    zoneLinePts = [];
+  }
+  async function saveZoneLine() {
+    if(zoneLinePts.length !== 4) return;
+    await fetch(`http://${h}:8890/save_zones`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({cam: zoneLineCam, line: zoneLinePts})
+    });
+    document.getElementById("zone-msg").innerText = "✅ Сохранено!";
+    setTimeout(closeZoneLine, 800);
+  }
+  renderGrid(); updateStats(); setInterval(updateStats, 5000); setInterval(reloadStreams, 600000);
+</script>
+</body></html>

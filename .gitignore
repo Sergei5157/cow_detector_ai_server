@@ -1,0 +1,14 @@
+# Runtime data
+lameness_clips/
+alert_images/
+heatmap_daily.json
+alerts.json
+daily_stats.json
+milking_log.json
+lameness_log.json
+zones_config.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
