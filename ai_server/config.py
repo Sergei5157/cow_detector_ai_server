@@ -1,4 +1,4 @@
-MODEL_PATH = "/home/sergey/cowdetector/cow_detector_ai/runs/pose/train-13/weights/best.pt"
+MODEL_PATH = "/home/sergey/cowdetector/cow_detector_ai_learning/runs/train/weights/best.pt"
 STATS_FILE = "/home/sergey/cowdetector/ai_stream/daily_stats.json"
 MILKING_FILE = "/home/sergey/cowdetector/ai_stream/milking_log.json"
 HEATMAP_FILE = "/home/sergey/cowdetector/ai_stream/heatmap_daily.json"

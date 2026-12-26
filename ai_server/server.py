@@ -15,6 +15,9 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffe
 class State:
     training_mode, live_running, cam = False, False, "cam1_main"
     jpeg, frame_id, lock = None, 0, threading.Lock()
+    model = None
+    model_lock = threading.Lock()
+    model_busy = False
     cur = {"total": 0, "standing": 0, "stall_stand": 0, "active": 0, "eating": 0, "lying": 0, "cci": 0.0, "cci_state": "ok", "updated": "-"}
     daily = {"date": "", "samples": 0, "sum_tot": 0, "sum_st": 0, "sum_eat": 0, "sum_ly": 0, "sum_st_stall": 0, "sum_ly_stall": 0, "sum_cci": 0.0, "sum_cci_count": 0}
     milkings = []
@@ -78,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
         st = self.server._state
         if p.path == "/start":
             st.training_mode = False
+            while st.model_busy:
+                time.sleep(0.1)
             if st.live_running: st.cam = cam
             else: st.cam, st.live_running = cam, True; threading.Thread(target=live_worker, args=(st,), daemon=True).start()
             self.send_response(200); self.cors(); self.end_headers()
@@ -102,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps({"training_mode": st.training_mode, "live": st.live_running, "cur": st.cur, "avg": avg, "milkings": st.milkings, "cur_milking_min": cur_m}).encode())
         elif p.path == "/heatmap":
             fc = qs.get("cam", [None])[0]; sm = qs.get("summary", ["0"])[0] == "1"
-            now, cut = time.time(), now - 86400
+            now = time.time(); cut = now - 86400
             if sm:
                 gt = {"standing": 0, "eating": 0, "lying": 0}; ct = {}
                 for c in CAMS:
@@ -187,6 +192,11 @@ class Handler(BaseHTTPRequestHandler):
                     else: self.send_response(500); self.end_headers()
                 else: self.send_response(500); self.end_headers()
             else: self.send_response(400); self.end_headers()
+        elif p.path in ("/", "/dashboard"):
+            try:
+                with open("/home/sergey/cowdetector/ai_server_repo/dashboard.html", "rb") as f:
+                    self.send_response(200); self.cors(); self.send_header("Content-Type", "text/html; charset=utf-8"); self.end_headers(); self.wfile.write(f.read())
+            except: self.send_response(404); self.end_headers()
         elif p.path == "/logo":
             try:
                 with open("/home/sergey/cowdetector/stream/logo.jpg", "rb") as f: logo = f.read()
@@ -194,11 +204,15 @@ class Handler(BaseHTTPRequestHandler):
             except: self.send_response(404); self.end_headers()
         elif p.path == "/video_feed":
             self.send_response(200); self.cors(); self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=FRAME"); self.end_headers()
-            last = -1
+            last, deadline = -1, time.time() + 15
             try:
                 while st.live_running and not st.training_mode:
                     with st.lock: fid, jpg = st.frame_id, st.jpeg
-                    if jpg and fid != last: last = fid; self.wfile.write(b"--FRAME\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n")
+                    if jpg and fid != last:
+                        last = fid; deadline = time.time() + 15
+                        self.wfile.write(b"--FRAME\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n")
+                    elif time.time() > deadline:
+                        break
                     time.sleep(0.03)
             except: pass
     def do_OPTIONS(self):

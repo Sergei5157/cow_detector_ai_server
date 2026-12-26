@@ -11,12 +11,12 @@ def analytics_loop(st):
     while True:
         if st.training_mode:
             if model is not None:
-                del model; model = None
+                del model; model = None; st.model = None
                 try: import torch; torch.cuda.empty_cache()
                 except: pass
             time.sleep(2); continue
         if model is None:
-            model = YOLO(MODEL_PATH); model.fuse()
+            model = YOLO(MODEL_PATH); model.fuse(); st.model = model
         st_c = eat_c = ly_c = 0
         st.stall_samples = 0
         st.ly_stall = 0
@@ -26,7 +26,10 @@ def analytics_loop(st):
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             ret, frame = cap.read(); cap.release()
             if not ret or frame is None: continue
-            res = model.predict(frame, conf=0.4, imgsz=1024, verbose=False)[0]
+            with st.model_lock:
+                st.model_busy = True
+                res = model.predict(frame, conf=0.4, imgsz=1024, verbose=False)[0]
+                st.model_busy = False
             has_k = res.keypoints is not None and len(res.keypoints) > 0
             k_xy = res.keypoints.xy.cpu().numpy() if has_k else []
             k_cf = res.keypoints.conf.cpu().numpy() if (has_k and res.keypoints.conf is not None) else None
@@ -123,80 +126,3 @@ def analytics_loop(st):
             if not st.milkings: cci_state = "нет данных о дойках"
             st.cur = {"total": tot, "standing": st_c, "stall_stand": st.stall_samples, "active": st_c - st.stall_samples, "eating": eat_c, "lying": ly_c, "cci": cci, "cci_state": cci_state, "updated": datetime.now().strftime("%H:%M:%S")}
         time.sleep(5)
-
-def _save_data(st, now):
-    try:
-        json.dump(st.daily, open(STATS_FILE, "w"))
-        json.dump(st.milkings[-20:], open(MILKING_FILE, "w"))
-    except: pass
-    if now - st.last_heatmap_save < 30: return
-    st.last_heatmap_save = now
-    try:
-        for cam in CAMS:
-            pts = st.heatmap_buffer.get(cam, [])
-            if not pts: continue
-            for cls_name in ["standing", "eating", "lying"]:
-                flt = [p for p in pts if p["cls"] == cls_name]
-                if not flt: continue
-                st.heatmap_archive[cam].append({"cls": cls_name, "x": int(np.mean([p["x"] for p in flt])), "y": int(np.mean([p["y"] for p in flt])), "count": len(flt), "ts": now})
-            st.heatmap_buffer[cam].clear()
-        if now - st.lame_last_save >= 60:
-            st.lame_last_save = now
-            lame_data = []
-            for tid, samples in list(st.lame_buffer.items()):
-                if len(samples) < 3: continue
-                humps = [h for h, _ in samples]
-                avg_h, peak_h, last_ts = float(np.mean(humps)), float(np.max(humps)), samples[-1][1]
-                if tid not in st.lame_tracker and avg_h > 5.0:
-                    st.lame_tracker[tid] = LamenessRecord(cow_id=tid, cam="auto", first_detected=samples[0][1], last_seen=last_ts, avg_hump=avg_h, peak_hump=peak_h, samples=len(samples))
-                    clip_name = f"lame_{tid}_{int(samples[0][1])}.mp4"
-                    clip_path = os.path.join(LAME_VIDEO_DIR, clip_name)
-                    if tid in st.lame_video_buffers and len(st.lame_video_buffers[tid]) > 10:
-                        try:
-                            frames_buf = st.lame_video_buffers[tid]; out = None
-                            for fb in frames_buf:
-                                img = cv2.imdecode(np.frombuffer(fb, np.uint8), cv2.IMREAD_COLOR)
-                                if img is None: continue
-                                if out is None: h4, w4 = img.shape[:2]; out = cv2.VideoWriter(clip_path, cv2.VideoWriter_fourcc(*'mp4v'), 5.0, (w4, h4))
-                                out.write(img)
-                            if out: out.release()
-                            if os.path.exists(clip_path) and os.path.getsize(clip_path) > 1000: st.lame_tracker[tid].clip_path = clip_name
-                        except: pass
-                    if tid in st.lame_video_buffers: del st.lame_video_buffers[tid]
-                    if tid in st.lame_crops:
-                        crop_name = f"lame_{tid}_{int(samples[0][1])}.jpg"
-                        crop_path_f = os.path.join(LAME_VIDEO_DIR, crop_name)
-                        with open(crop_path_f, "wb") as f: f.write(st.lame_crops[tid])
-                        st.lame_tracker[tid].crop_path = crop_name
-                        del st.lame_crops[tid]
-                elif tid in st.lame_tracker:
-                    rec = st.lame_tracker[tid]
-                    rec.last_seen = last_ts
-                    rec.avg_hump = (rec.avg_hump * rec.samples + avg_h * len(humps)) / (rec.samples + len(humps))
-                    rec.peak_hump = max(rec.peak_hump, peak_h); rec.samples += len(humps)
-                if tid in st.lame_tracker:
-                    rec = st.lame_tracker[tid]
-                    if now - rec.last_seen > 86400: continue
-                    lame_data.append({"cow_id": rec.cow_id, "cam": rec.cam, "first_detected": rec.first_detected, "last_seen": rec.last_seen, "avg_hump": round(rec.avg_hump, 1), "peak_hump": round(rec.peak_hump, 1), "samples": rec.samples, "clip_path": rec.clip_path, "crop_path": rec.crop_path, "resolved": rec.resolved})
-            json.dump(lame_data, open(LAME_FILE, "w"))
-            json.dump(st.alerts, open(ALERTS_FILE, "w"))
-        cutoff = now - 86400
-        for cam in CAMS:
-            pts = [p for p in st.heatmap_archive[cam] if p["ts"] > cutoff]
-            if len(pts) > 5000: pts = pts[-5000:]
-            st.heatmap_archive[cam] = pts
-        oc = now - 600
-        for tid in list(st.lame_buffer.keys()):
-            if tid not in st.lame_tracker:
-                if not st.lame_buffer[tid] or st.lame_buffer[tid][-1][1] < oc:
-                    del st.lame_buffer[tid]; st.lame_video_buffers.pop(tid, None); st.lame_crops.pop(tid, None)
-        for tid in list(st.lame_tracker.keys()):
-            if now - st.lame_tracker[tid].last_seen > 86400 * LAME_ARCHIVE_DAYS: del st.lame_tracker[tid]
-        tv = sum(len(v) for v in st.lame_video_buffers.values())
-        if tv > 50_000_000:
-            for tid in list(st.lame_video_buffers.keys()):
-                if tid not in st.lame_tracker:
-                    st.lame_video_buffers.pop(tid, None); st.lame_crops.pop(tid, None)
-                    if len(st.lame_video_buffers) < 10: break
-        json.dump({"date": datetime.now().strftime("%Y-%m-%d"), "data": {cam: st.heatmap_archive[cam] for cam in CAMS}}, open(HEATMAP_FILE, "w"))
-    except: pass

@@ -1,6 +1,5 @@
 import os, cv2, time, numpy as np
-from ultralytics import YOLO
-from .config import CAMS, EDGES, COLORS, MODEL_PATH
+from .config import CAMS, EDGES, COLORS
 from .tracker import get_zone_type
 
 def open_cap(cam):
@@ -9,7 +8,8 @@ def open_cap(cam):
     return cap
 
 def live_worker(st):
-    model = YOLO(MODEL_PATH); model.fuse()
+    while st.model is None:
+        time.sleep(0.5)
     cap = open_cap(st.cam)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
     cur_cam = st.cam
@@ -21,7 +21,10 @@ def live_worker(st):
         if not ret or frame is None:
             cap.release(); time.sleep(0.5); cap = open_cap(cur_cam); cap.set(cv2.CAP_PROP_BUFFERSIZE, 1); continue
         now = time.time(); fps = 1.0 / max(1e-5, now - prev); prev = now
-        res = model.track(frame, iou=0.4, conf=0.4, persist=True, imgsz=1024, verbose=False, tracker="/home/sergey/cowdetector/cow_detector_ai/bytetrack_cow.yaml")[0]
+        with st.model_lock:
+            st.model_busy = True
+            res = st.model.track(frame, iou=0.4, conf=0.4, persist=True, imgsz=1024, verbose=False, tracker="/home/sergey/cowdetector/ai_server_repo/bytetrack_cow.yaml")[0]
+            st.model_busy = False
         h, w = frame.shape[:2]; panel = np.full((h, 300, 3), 36, dtype=np.uint8)
         cv2.putText(panel, f"LIVE: {cur_cam.upper()}", (10, 30), 0, 0.55, (78,168,222), 2)
         y_pos, cnt = 70, {"cow_standing":0, "cow_eating":0, "cow_lying":0}
@@ -33,7 +36,7 @@ def live_worker(st):
             k_xy = res.keypoints.xy.cpu().numpy() if has_k else []
             k_cf = res.keypoints.conf.cpu().numpy() if (has_k and res.keypoints.conf is not None) else None
             for i, (b, tid, cid) in enumerate(zip(boxes, ids, clss)):
-                cname = model.names.get(cid, "")
+                cname = st.model.names.get(cid, "")
                 cx = (b[0] + b[2]) // 2; cy = (b[1] + b[3]) // 2
                 st.heatmap_buffer[cur_cam].append({"x": cx, "y": cy, "cls": cname.replace("cow_", ""), "ts": now})
                 if len(st.heatmap_buffer[cur_cam]) > 500: st.heatmap_buffer[cur_cam].pop(0)
@@ -63,7 +66,5 @@ def live_worker(st):
         ok, buf = cv2.imencode(".jpg", np.hstack((frame, panel)), [cv2.IMWRITE_JPEG_QUALITY, 82])
         if ok:
             with st.lock: st.jpeg, st.frame_id = buf.tobytes(), st.frame_id + 1
-    cap.release(); del model
-    try: import torch; torch.cuda.empty_cache()
-    except: pass
+    cap.release()
     with st.lock: st.jpeg = None
