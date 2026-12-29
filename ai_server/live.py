@@ -23,7 +23,7 @@ def live_worker(st):
         now = time.time(); fps = 1.0 / max(1e-5, now - prev); prev = now
         with st.model_lock:
             st.model_busy = True
-            res = st.model.track(frame, iou=0.4, conf=0.4, persist=True, imgsz=1024, verbose=False, tracker="/home/sergey/cowdetector/ai_server_repo/bytetrack_cow.yaml")[0]
+            res = st.model.track(frame, iou=0.4, conf=0.4, persist=True, imgsz=1024, verbose=False, tracker="/home/sergey/cowdetector/ai_server_repo/botsort_cow.yaml")[0]
             st.model_busy = False
         h, w = frame.shape[:2]; panel = np.full((h, 300, 3), 36, dtype=np.uint8)
         cv2.putText(panel, f"LIVE: {cur_cam.upper()}", (10, 30), 0, 0.55, (78,168,222), 2)
